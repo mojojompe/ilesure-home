@@ -49,6 +49,15 @@ export const API_ENDPOINTS = {
     count: `${API_BASE_URL}/api/v1/waitlist/count`,
   },
 
+  site: {
+    // Website content managed in the admin console (no auth).
+    testimonials: (kind: 'student' | 'agent') => `${API_BASE_URL}/api/v1/site/testimonials?kind=${kind}`,
+    videos: `${API_BASE_URL}/api/v1/site/videos`,
+    recentJoins: `${API_BASE_URL}/api/v1/site/recent-joins`,
+    submitReview: `${API_BASE_URL}/api/v1/site/reviews`,
+    reviewEdit: (token: string) => `${API_BASE_URL}/api/v1/site/reviews/edit/${encodeURIComponent(token)}`,
+  },
+
   roommate: {
     matches: `${API_BASE_URL}/api/v1/roommate/matches`,
     profile: `${API_BASE_URL}/api/v1/roommate/profile`,

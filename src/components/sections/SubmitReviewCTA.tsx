@@ -2,47 +2,34 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { SentIcon, StarIcon } from '@hugeicons/react';
 import { ScrollReveal } from '../ui/ScrollReveal';
-import { API_ENDPOINTS } from '../../lib/config';
+import { ReviewFormFields } from './ReviewFormFields';
+import { submitReview } from '../../api/site';
+import { emptyReviewForm, reviewFormProblem, type ReviewFormValues } from '../../lib/siteContent';
 
 export function SubmitReviewCTA() {
-  const [form, setForm] = useState({ name: '', email: '', university: '', message: '', rating: 5 });
+  const [form, setForm] = useState<ReviewFormValues>(emptyReviewForm);
+  // A field people never see. Form-filling bots complete it, and the server discards those.
+  const [trap, setTrap] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   /**
-   * BUGFIX (QA-MKT-004): this used to be `e.preventDefault(); setSubmitted(true);` under
-   * the comment "In a real app this would POST to an API", the screen told the user
-   * "Your review has been received" while ZERO requests were made and nothing was
-   * stored anywhere. The submission now goes to the existing unauthenticated support
-   * ticket endpoint, which persists it server-side, so the confirmation is true.
+   * The review goes to the website-content queue (POST /api/v1/site/reviews), where an admin
+   * approves it, sends it back for a change or declines it; the visitor is emailed at each
+   * step. It used to be filed as a support ticket, which lost the rating and the university.
    */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (sending) return;
+    const problem = reviewFormProblem(form, true);
+    if (problem) { setError(problem); return; }
     setSending(true);
     setError(null);
-    try {
-      const response = await fetch(API_ENDPOINTS.support.submit, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: form.name,
-          email: form.email,
-          subject: `Website review, ${form.rating}/5, ${form.university || 'unspecified'}`,
-          message: form.message,
-        }),
-      });
-      const result = await response.json();
-      if (!response.ok || !result?.success) {
-        throw new Error(result?.error?.message || 'Submission failed');
-      }
-      setSubmitted(true);
-    } catch (err) {
-      console.error('Review submission failed', err);
-      setError('We could not send your review just now. Please try again, or email ilesuresupport@gmail.com.');
-    } finally {
-      setSending(false);
-    }
+    const result = await submitReview(form, trap);
+    setSending(false);
+    if (result.ok) setSubmitted(true);
+    else setError(result.message);
   };
 
   return (
@@ -71,6 +58,7 @@ export function SubmitReviewCTA() {
         <ScrollReveal delay={0.1}>
           {submitted ? (
             <motion.div
+              role="status"
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               className="bg-white rounded-clay-lg p-12 shadow-clay border border-mustard-100 text-center flex flex-col items-center gap-4"
@@ -80,96 +68,39 @@ export function SubmitReviewCTA() {
               </div>
               <h3 className="text-2xl font-extrabold text-brown">Thank You!</h3>
               <p className="text-brown-light max-w-sm">
-                Your review has been received. We'll feature it once our team has had a look. 🏠
+                We've emailed you a copy of your review. We'll let you know as soon as it's approved. 🏠
               </p>
             </motion.div>
           ) : (
             <form
               onSubmit={handleSubmit}
+              noValidate
               className="bg-white rounded-clay-lg p-8 sm:p-10 shadow-clay border border-cream-200 flex flex-col gap-5"
             >
-              {/* Rating stars */}
-              <div>
-                <label className="text-xs font-bold uppercase tracking-widest text-brown-light mb-2 block">Your Rating</label>
-                <div className="flex gap-2">
-                  {[1, 2, 3, 4, 5].map(star => (
-                    <motion.button
-                      key={star}
-                      type="button"
-                      whileTap={{ scale: 0.8 }}
-                      onClick={() => setForm(f => ({ ...f, rating: star }))}
-                      className="focus:outline-none"
-                    >
-                      <StarIcon
-                        size={28}
-                        className={star <= form.rating ? 'text-mustard fill-mustard' : 'text-cream-300 fill-cream-300'}
-                      />
-                    </motion.button>
-                  ))}
-                </div>
-              </div>
+              <ReviewFormFields
+                idPrefix="review"
+                form={form}
+                onChange={patch => setForm(f => ({ ...f, ...patch }))}
+                showEmail
+              />
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold uppercase tracking-widest text-brown-light mb-1.5 block">
-                    Your Name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={form.name}
-                    onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-                    placeholder='e.g. Tolu Akinlade'
-                    className="w-full rounded-clay-sm border border-cream-200 px-4 py-3 text-sm text-brown bg-cream focus:outline-none focus:border-mustard transition-colors"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold uppercase tracking-widest text-brown-light mb-1.5 block">
-                    University
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={form.university}
-                    onChange={e => setForm(f => ({ ...f, university: e.target.value }))}
-                    placeholder='e.g. Lead City University'
-                    className="w-full rounded-clay-sm border border-cream-200 px-4 py-3 text-sm text-brown bg-cream focus:outline-none focus:border-mustard transition-colors"
-                  />
-                </div>
-              </div>
-
-              {/* Required so the team can verify and reply, the receiving endpoint
-                  needs an address, and an unattributable review cannot be published. */}
-              <div>
-                <label className="text-xs font-bold uppercase tracking-widest text-brown-light mb-1.5 block">
-                  Your Email
-                </label>
+              {/* Off-screen, out of the tab order and hidden from screen readers. Not named
+                  after anything a browser autofills, so a real visitor never completes it. */}
+              <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden">
+                <label htmlFor="review-homepage-url">Leave this field empty</label>
                 <input
-                  type="email"
-                  required
-                  value={form.email}
-                  onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-                  placeholder="you@example.com"
-                  className="w-full rounded-clay-sm border border-cream-200 px-4 py-3 text-sm text-brown bg-cream focus:outline-none focus:border-mustard transition-colors"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold uppercase tracking-widest text-brown-light mb-1.5 block">
-                  Your Story
-                </label>
-                <textarea
-                  required
-                  rows={4}
-                  value={form.message}
-                  onChange={e => setForm(f => ({ ...f, message: e.target.value }))}
-                  placeholder='Tell us about your experience finding housing with iléSure...'
-                  className="w-full rounded-clay-sm border border-cream-200 px-4 py-3 text-sm text-brown bg-cream focus:outline-none focus:border-mustard transition-colors resize-none"
+                  id="review-homepage-url"
+                  name="homepage_url"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={trap}
+                  onChange={e => setTrap(e.target.value)}
                 />
               </div>
 
               {error && (
-                <p className="rounded-clay-sm bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+                <p role="alert" className="rounded-clay-sm bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
               )}
 
               <motion.button
