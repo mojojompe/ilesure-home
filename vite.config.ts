@@ -21,6 +21,9 @@ export default defineConfig({
         '/reviews',
         '/faq',
         '/chat',
+        '/blog',
+        '/press',
+        '/careers',
         '/privacy-policy',
         '/terms-of-service',
         '/cookie-policy'

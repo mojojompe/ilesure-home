@@ -56,6 +56,12 @@ export const API_ENDPOINTS = {
     recentJoins: `${API_BASE_URL}/api/v1/site/recent-joins`,
     submitReview: `${API_BASE_URL}/api/v1/site/reviews`,
     reviewEdit: (token: string) => `${API_BASE_URL}/api/v1/site/reviews/edit/${encodeURIComponent(token)}`,
+    blog: (query: string) => `${API_BASE_URL}/api/v1/site/blog${query ? `?${query}` : ''}`,
+    blogPost: (slug: string) => `${API_BASE_URL}/api/v1/site/blog/${encodeURIComponent(slug)}`,
+    latestListings: `${API_BASE_URL}/api/v1/site/blog/latest-listings`,
+    press: `${API_BASE_URL}/api/v1/site/press`,
+    jobs: `${API_BASE_URL}/api/v1/site/jobs`,
+    job: (id: string) => `${API_BASE_URL}/api/v1/site/jobs/${encodeURIComponent(id)}`,
   },
 
   roommate: {

@@ -1,7 +1,9 @@
 import { API_ENDPOINTS } from '../lib/config';
 import {
-  parseRecentJoin, parseTestimonial, parseVideoStory,
-  type RecentJoin, type ReviewFormValues, type SiteTestimonial, type SiteVideoStory,
+  parseBlogPost, parseBlogSummary, parseJob, parseListingCard, parsePressItem, parsePressKit, parseRecentJoin,
+  parseTestimonial, parseVideoStory,
+  type BlogCategory, type BlogPage, type BlogPostFull, type BlogSummary, type JobOpening, type ListingCard,
+  type PressItem, type PressKit, type RecentJoin, type ReviewFormValues, type SiteTestimonial, type SiteVideoStory,
 } from '../lib/siteContent';
 
 /** A slow API must never hold a section back: after this the built-in content stays. */
@@ -148,4 +150,71 @@ export async function saveEditedReview(token: string, form: ReviewFormValues): P
   } catch {
     return { ok: false, reason: 'failed', message: GENERIC_FAILURE };
   }
+}
+
+// ── Blog, Press & Media, Careers ──────────────────────────────────────────────────────────
+
+/** A single item: the parsed value, 'missing' for a 404 (unpublished, closed, wrong address), or null when it could not be read. */
+async function readOne<T>(url: string, parse: (data: unknown) => T | null, signal?: AbortSignal): Promise<T | 'missing' | null> {
+  try {
+    const res = await fetchWithTimeout(url, { headers: { Accept: 'application/json' } }, READ_TIMEOUT_MS, signal);
+    if (res.status === 404) return 'missing';
+    if (!res.ok) return null;
+    const body = await res.json();
+    return body?.success ? parse(body.data) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One page of published posts, newest first, or null when the blog could not be read. */
+export async function fetchBlogPage(category: BlogCategory | null, page: number, signal?: AbortSignal): Promise<BlogPage | null> {
+  const query = new URLSearchParams({ page: String(page) });
+  if (category) query.set('category', category);
+  const result = await readOne(API_ENDPOINTS.site.blog(query.toString()), (d) => {
+    const data = d as Record<string, unknown> | null;
+    if (!data || !Array.isArray(data.items)) return null;
+    return {
+      items: data.items.map(parseBlogSummary).filter((p): p is BlogSummary => p !== null),
+      page: Number(data.page) || page,
+      pages: Math.max(1, Number(data.pages) || 1),
+      total: Math.max(0, Number(data.total) || 0),
+    };
+  }, signal);
+  return result === 'missing' ? null : result;
+}
+
+export type BlogPostResult = { post: BlogPostFull; related: BlogSummary[] };
+
+export function fetchBlogPost(slug: string, signal?: AbortSignal): Promise<BlogPostResult | 'missing' | null> {
+  return readOne(API_ENDPOINTS.site.blogPost(slug), (d) => {
+    const data = d as Record<string, unknown> | null;
+    const post = parseBlogPost(data?.post);
+    if (!post) return null;
+    const related = Array.isArray(data?.related) ? data.related.map(parseBlogSummary).filter((p): p is BlogSummary => p !== null) : [];
+    return { post, related };
+  }, signal);
+}
+
+export const fetchLatestListings = (signal?: AbortSignal): Promise<ListingCard[] | null> =>
+  readList(API_ENDPOINTS.site.latestListings, parseListingCard, signal);
+
+export async function fetchPress(signal?: AbortSignal): Promise<{ items: PressItem[]; pressKit: PressKit } | null> {
+  const result = await readOne(API_ENDPOINTS.site.press, (d) => {
+    const data = d as Record<string, unknown> | null;
+    if (!data || !Array.isArray(data.items)) return null;
+    return {
+      items: data.items.map(parsePressItem).filter((p): p is PressItem => p !== null),
+      pressKit: parsePressKit(data.pressKit),
+    };
+  }, signal);
+  return result === 'missing' ? null : result;
+}
+
+export const fetchJobs = (signal?: AbortSignal): Promise<JobOpening[] | null> =>
+  readList(API_ENDPOINTS.site.jobs, parseJob, signal);
+
+export function fetchJob(id: string, signal?: AbortSignal): Promise<JobOpening | 'missing' | null> {
+  if (!/^[a-f0-9]{24}$/i.test(id)) return Promise.resolve('missing');
+  return readOne(API_ENDPOINTS.site.job(id), parseJob, signal);
 }

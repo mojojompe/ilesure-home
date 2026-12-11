@@ -15,6 +15,8 @@ const TermsOfServicePage = lazy(() => import('./pages/TermsOfServicePage').then(
 const CookiePolicyPage = lazy(() => import('./pages/CookiePolicyPage').then(module => ({ default: module.CookiePolicyPage })));
 const SupportPage = lazy(() => import('./pages/SupportPage').then(module => ({ default: module.SupportPage })));
 const BlogPage = lazy(() => import('./pages/BlogPage').then(module => ({ default: module.BlogPage })));
+const BlogPostPage = lazy(() => import('./pages/BlogPostPage').then(module => ({ default: module.BlogPostPage })));
+const CareerDetailPage = lazy(() => import('./pages/CareerDetailPage').then(module => ({ default: module.CareerDetailPage })));
 const CareersPage = lazy(() => import('./pages/CareersPage').then(module => ({ default: module.CareersPage })));
 const PressPage = lazy(() => import('./pages/PressPage').then(module => ({ default: module.PressPage })));
 const ContactUsPage = lazy(() => import('./pages/ContactUsPage').then(module => ({ default: module.ContactUsPage })));
@@ -67,7 +69,9 @@ function App() {
             <Route path="/support" element={<SupportPage />} />
             <Route path="/chat" element={<ChatbotPage />} />
             <Route path="/blog" element={<BlogPage />} />
+            <Route path="/blog/:slug" element={<BlogPostPage />} />
             <Route path="/careers" element={<CareersPage />} />
+            <Route path="/careers/:id" element={<CareerDetailPage />} />
             <Route path="/press" element={<PressPage />} />
             <Route path="/contact" element={<ContactUsPage />} />
             <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
